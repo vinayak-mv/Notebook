@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="page-type" content="software"><meta name="site-kind" content="software">
+  <meta name="description" content="A considered workspace for project notes, decisions, problems, and the next thing to build.">
+  <meta name="theme-color" content="#f6f5f1">
+  <title>Project notes — Desktop workspace</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#editor">Skip to note</a>
+<div class="app">
+  <aside class="sidebar" aria-label="Workspace navigation">
+    <button class="workspace" id="workspace"><span class="brand-mark">n<span>•</span></span><span>Notebook<span class="workspace-sub">Personal workspace</span></span><i data-icon="chevrons"></i></button>
+    <button class="search-trigger" id="search-trigger"><i data-icon="search"></i><span>Find anything</span><kbd>Ctrl K</kbd></button>
+    <nav class="quick-nav"><button data-view="all"><i data-icon="layers"></i>All notes<span id="total-count">12</span></button><button data-view="starred"><i data-icon="star"></i>Starred<span id="star-count">2</span></button></nav>
+    <div class="nav-label">Your projects<button class="icon-button" id="add-project" aria-label="Add project"><i data-icon="plus"></i></button></div>
+    <nav id="projects" class="projects" aria-label="Projects"></nav>
+    <div class="sidebar-bottom"><div class="local-note"><span class="status-dot"></span> A little space for your next big thing.</div><button id="settings" class="profile"><span class="avatar">V</span><span>My workspace<small>Saved on this device</small></span><i data-icon="settings"></i></button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="breadcrumbs"><i data-icon="folder"></i><span id="breadcrumb-project">Documentation reader</span><span class="slash">/</span><span id="breadcrumb-section">Frontend</span></div><div class="topbar-right"><button id="open-project" class="open-project"><i data-icon="folder"></i>Open project</button><button id="reload-project" class="icon-button" aria-label="Reload DOC.md from disk" title="Reload DOC.md from disk">↻</button><span class="saved" id="save-status"><span class="status-dot"></span>All changes saved</span><button class="icon-button" id="toggle-sidebar" aria-label="Toggle project sidebar"><i data-icon="panel"></i></button></div></header>
+    <div id="save-error" class="save-error" role="alert" hidden><span id="save-error-message"></span><div><button id="retry-save">Retry save</button><button id="recover-project">Export unsaved notes</button></div></div>
+    <section class="section-header"><div><div class="eyebrow" id="project-label">Documentation reader</div><h1 id="section-title">Frontend<span class="title-dot">.</span></h1><p id="section-description">The interface, the interactions, and all the little details.</p></div><button class="primary-button" id="new-note"><i data-icon="plus"></i>New note<span class="key-hint">N</span></button></section>
+    <div class="view-bar"><div class="filters" role="group" aria-label="Filter by note type"><button data-filter="all" class="active">All notes <span id="section-count">6</span></button><button data-filter="Common"><i data-icon="file"></i>Common</button><button data-filter="To-do"><i data-icon="check-circle"></i>To-do</button><button data-filter="Problem"><i data-icon="alert"></i>Problems<span class="problem-dot"></span></button><button data-filter="Decision"><i data-icon="branch"></i>Decisions</button></div><button class="sort-button" id="sort"><i data-icon="sort"></i><span>Last edited</span></button></div>
+    <div class="working-area">
+      <aside class="note-list-pane" aria-label="Notes"><div class="list-heading"><span id="list-heading">6 notes</span><i data-icon="list"></i></div><div id="note-list" class="note-list"></div><div class="list-footer"><i data-icon="leaf"></i>One thought at a time.</div></aside>
+      <article class="editor" id="editor" tabindex="-1"><div class="editor-top"><div class="note-kind"><span id="note-type-icon"></span><select id="note-type" aria-label="Note type"><option>Common</option><option>To-do</option><option>Problem</option><option>Decision</option></select></div><div class="editor-actions"><button class="icon-button" id="star-note" aria-label="Star note"><i data-icon="star"></i></button><button class="icon-button" id="expand-note" aria-label="Toggle focus mode"><i data-icon="expand"></i></button><div class="menu-wrap"><button class="icon-button" id="more-note" aria-label="Note options" aria-expanded="false"><i data-icon="more"></i></button><div class="dropdown" id="note-menu" hidden><button id="duplicate-note">Duplicate note</button><button id="export-note">Export as text</button><button id="delete-note" class="danger">Delete note</button></div></div></div></div>
+        <div class="document"><div class="document-eyebrow"><span class="mini-rule"></span><span id="document-label">The starting point</span></div><h2 id="note-title" contenteditable="true" role="textbox" aria-label="Note title" spellcheck="false"></h2><div class="note-meta"><span class="author-avatar">V</span><span>You</span><span>·</span><span id="note-date">Edited today at 10:42 AM</span></div><div class="format-toolbar" aria-label="Formatting"><button data-format="bold" aria-label="Bold"><b>B</b></button><button data-format="italic" aria-label="Italic"><em>I</em></button><button data-format="formatBlock" data-value="h3" aria-label="Heading">H<span>2</span></button><span class="toolbar-divider"></span><button data-format="insertUnorderedList" aria-label="Bullet list"><i data-icon="list"></i></button><button id="insert-check" aria-label="Add checklist item"><i data-icon="check-square"></i></button><button id="insert-code" aria-label="Insert code"><i data-icon="code"></i></button><span class="toolbar-divider"></span><button data-format="formatBlock" data-value="blockquote" aria-label="Quote"><i data-icon="quote"></i></button><button id="insert-rule" aria-label="Insert divider"><i data-icon="minus"></i></button></div><div class="note-body" id="note-body" contenteditable="true" role="textbox" aria-label="Note content" aria-multiline="true"></div><div class="end-mark">◇</div></div>
+        <footer class="editor-footer"><span id="storage-label"><span class="status-dot"></span>Saved locally</span><span><span id="word-count">0</span> words<span class="footer-divider">|</span>Markdown friendly</span></footer>
+      </article>
+    </div>
+    <footer class="app-footer"><span><i data-icon="folder"></i><span id="footer-project">Documentation reader</span><span class="footer-divider">/</span><span id="footer-section">Frontend</span></span><span>Made for the work in progress<span class="tiny-flower">✳</span></span></footer>
+  </main>
+</div>
+<dialog id="search-dialog"><div class="search-dialog-head"><i data-icon="search"></i><input id="search-input" aria-label="Search all notes" placeholder="Search your notes…"><button class="icon-button" id="close-search" aria-label="Close search">Esc</button></div><div id="search-results"></div><div class="search-dialog-foot">Search across every project and section</div></dialog>
+<dialog id="create-dialog"><form id="create-form"><h2 id="create-title">Create project</h2><label for="create-name">Name</label><input id="create-name" required maxlength="70" autocomplete="off"><div class="dialog-actions"><button type="button" id="cancel-create">Cancel</button><button class="primary-button" type="submit">Create</button></div></form></dialog>
+<div class="toast" role="status" id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

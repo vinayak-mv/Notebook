@@ -1,0 +1,55 @@
+name: Build desktop app
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            crates/notebook-storage -> target
+      - run: npm ci
+      - name: Test editor and save queue
+        run: npm test
+      - name: Test Markdown storage and file conflicts
+        run: cargo test --manifest-path crates/notebook-storage/Cargo.toml --locked
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - name: Check storage formatting
+        run: cargo fmt --manifest-path crates/notebook-storage/Cargo.toml --check
+      - name: Build Windows installer
+        run: npm run tauri -- build -- --locked
+      - name: Upload portable Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Notebook-Windows-x64-Portable
+          path: src-tauri/target/release/project-notebook.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Notebook-Windows-x64
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
