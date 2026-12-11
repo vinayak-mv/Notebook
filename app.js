@@ -512,6 +512,11 @@ function renderProjectSettings(id){
   $('#settings-project').value=p.id;
   $('#settings-project-path').textContent=p.path||'Browser preview';
   $('#settings-category-count').textContent=p.categories.length;
+  $('#settings-section-count').textContent=p.sections.length;
+  $('#settings-sections').innerHTML=p.sections.length?p.sections.map(section=>{
+    const count=notes.filter(n=>n.project===p.id&&n.section===section).length;
+    return `<div class="settings-category-row"><div><span>${esc(section)}</span><small>${count} ${count===1?'note':'notes'}</small></div><button class="category-remove" data-remove-section="${esc(section)}" aria-label="Remove section ${esc(section)}">Remove</button></div>`;
+  }).join(''):'<div class="settings-empty">No sections in this project yet.</div>';
   $('#settings-categories').innerHTML=p.categories.length?p.categories.map(category=>{
     const count=notes.filter(n=>n.project===p.id&&n.type===category).length;
     return `<div class="settings-category-row"><div><span>${esc(category)}</span><small>${count} ${count===1?'note':'notes'}</small></div><button class="category-remove" data-remove-category="${esc(category)}" aria-label="Remove category ${esc(category)}">Remove</button></div>`;
@@ -552,6 +557,23 @@ $('#settings-categories').onclick=event=>{
     filter='all';persist();selectScope();renderProjectSettings(id);
     if(desktop)await queue.flush();
     $('#settings-status').textContent='Category removed. All notes were kept.';
+  });
+};
+$('#settings-sections').onclick=event=>{
+  const button=event.target.closest('[data-remove-section]');if(!button)return;
+  const id=$('#settings-project').value,removedSection=button.dataset.removeSection;
+  withProjectSettings(async()=>{
+    const p=projects.find(p=>p.id===id);if(!p||!p.sections.includes(removedSection))return;
+    const count=notes.filter(n=>n.project===id&&n.section===removedSection).length;
+    if(!await confirmRemoval(`Remove “${removedSection}”?`,`${count} ${count===1?'note will':'notes will'} move to the project level in “${p.name}”. Categories will be kept. No notes will be deleted.`,'Remove section'))return;
+    if(desktop)await queue.flush();
+    p.sections=p.sections.filter(value=>value!==removedSection);
+    for(const note of notes)if(note.project===id&&note.section===removedSection){note.section='';note.updatedAt=new Date().toISOString()}
+    if(deletedNote?.project===id&&deletedNote.section===removedSection)deletedNote.section='';
+    if(project===id&&view==='section'&&section===removedSection){section='';view='project'}
+    filter='all';persist();selectScope();renderProjectSettings(id);
+    if(desktop)await queue.flush();
+    $('#settings-status').textContent='Section removed. All notes were kept at the project level.';
   });
 };
 $('#remove-project').onclick=()=>{

@@ -95,6 +95,25 @@ test('category removal preserves notes and only updates the chosen project after
   await h.close();
 });
 
+test('section removal requires confirmation and moves notes to the project level without changing categories',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector);
+  $('[data-section="Overview"]').click();$('#project-settings').click();
+  $('[data-remove-section="Overview"]').click();
+  assert.match($('#warning-description').textContent,/1 note will move to the project level/);
+  $('#cancel-warning').click();await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(h.writes.length,0);assert.ok($('[data-section="Overview"]'));
+  $('[data-remove-section="Overview"]').click();$('#confirm-warning').click();
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(h.writes.length,1);const saved=h.writes[0];
+  assert.equal(saved.id,'p1');assert.deepEqual(saved.document.sections,['Frontend']);
+  assert.equal(saved.document.notes.length,1);assert.equal(saved.document.notes[0].section,'');
+  assert.equal(saved.document.notes[0].type,'Common');assert.match(saved.document.notes[0].body,/Content from p1/);
+  assert.equal($('#section-title').textContent,'p1');
+  $('#settings-project').value='p2';$('#settings-project').dispatchEvent(new h.window.Event('change'));
+  assert.ok($('[data-remove-section="Overview"]'));assert.equal(h.forgotten.length,0);
+  await h.close();
+});
+
 test('project dropdown toggles and note menu starts closed',async()=>{
   const h=await harness();const row=()=>h.document.querySelector('[data-project="p1"]');
   assert.equal(row().getAttribute('aria-expanded'),'true');

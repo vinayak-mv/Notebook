@@ -26,7 +26,7 @@ The portable executable needs no app installation and includes the UI, fonts, an
 - Use the **sun/moon icon** at the top to switch between light and black appearances. With no saved preference, the initial appearance follows your system. The choice is remembered separately from project notes.
 - The project **+** and logo remain accessible in the collapsed rail. There are no separate Open project, collapse, home, or settings buttons.
 - Category controls appear once at the top and wrap into additional rows rather than showing a scrollbar.
-- The gear beside **New note** opens **Project settings**. Choose a project to remove categories or remove the project from the workspace. Both actions require confirmation. Category removal keeps all affected notes as uncategorized; project removal saves pending edits, forgets its registered path, and leaves the folder, `DOC.md`, and backups intact. The folder can be opened again later.
+- The gear beside **New note** opens **Project settings**. Choose a project to remove sections, categories, or the project from the workspace. Removal actions require confirmation. Section removal moves its notes to the project level and keeps their categories. Category removal keeps all affected notes as uncategorized; project removal saves pending edits, forgets its registered path, and leaves the folder, `DOC.md`, and backups intact. The folder can be opened again later.
 - Edit titles and rich text, toggle tasks, star notes, and search across opened projects with **Ctrl/Cmd + K**. Press **N** outside an input to add a note.
 - Edits autosave after a brief pause. Closing the window waits for pending writes. A failed save keeps the app open and offers retry and a Markdown recovery export.
 - Use **↻** in the top bar to reload manual edits from disk. If there are unsaved edits, the app asks before discarding them.
@@ -86,6 +86,6 @@ Frontend files are at the root. `src-tauri` contains the desktop shell and comma
 
 ## Validation
 
-Fifteen JavaScript tests passed, covering Markdown sanitization and conversion, task states, save ordering, retained edits after failure, native startup through a mocked bridge, isolation of note IDs across projects, collapsible navigation, user-created sections and categories, native titlebar command wiring, the sidebar's collapsed rail, theme preferences, and confirmed/canceled project and category removal. The production frontend build and Rust formatting checks passed.
+Sixteen JavaScript tests passed, covering Markdown sanitization and conversion, task states, save ordering, retained edits after failure, native startup through a mocked bridge, isolation of note IDs across projects, collapsible navigation, user-created sections and categories, native titlebar command wiring, the sidebar's collapsed rail, theme preferences, and confirmed/canceled project, section, and category removal. The production frontend build and Rust formatting checks passed.
 
 Rust storage tests and the native executable could not run locally because Microsoft C++ build tools (`link.exe`) are missing. They run in the Windows workflow. A local browser executable was also unavailable for visual screenshots. Native dialogs, installer execution, and actual WebView behavior still require the first Windows build to be checked.
