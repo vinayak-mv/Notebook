@@ -20,6 +20,10 @@
 .document-eyebrow{display:none}
 .document h2{margin-bottom:8px}
 .format-toolbar{margin-top:16px;margin-bottom:16px}
+.note-body:focus-visible{outline:none;outline-offset:0}
+.format-toolbar #normal-text{width:auto;padding:0 8px;font-size:11px;font-weight:500}
+.check-row{align-items:flex-start}.check-row>input{margin-top:6px}.task-text{white-space:pre-wrap;min-height:1.8em;min-width:50px;cursor:text}.check-row>.task-text{flex:1;display:block}.task-text:focus,.task-text:focus-visible{outline:none}.note-body li:has(>input[type=checkbox]){list-style:none}.note-body li>input[type=checkbox]{margin-right:8px;vertical-align:middle}.note-body li>.task-text{display:inline-block;vertical-align:top;max-width:calc(100% - 30px)}
+.note-body{tab-size:4}.note-body :is(p,pre,h1,h2,h3,h4,h5,h6),.note-body>div{white-space:pre-wrap;tab-size:4}
 .workspace{cursor:pointer;padding:8px;margin-top:-8px;margin-bottom:17px;border-radius:8px}
 .workspace:hover{background:#e6ebde}
 .sidebar-hidden .workspace{margin-top:0}

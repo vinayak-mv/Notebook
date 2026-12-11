@@ -11,6 +11,7 @@ import { open, save, message, ask } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toMarkdown, toHtml, enableTasks } from "./markdown.js";
 import { SaveQueue } from "./save-queue.js";
+import { EditorSelection, handleEditorTab } from "./editor-interactions.js";
 const desktop = isTauri();
 icons.notebook='<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18m3-13h5m-5 4h5m-5 4h4M3 7h4M3 12h4M3 17h4"/>';
 icons.settings='<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/>';
@@ -20,6 +21,11 @@ function hydrate() {
   document.querySelectorAll("[data-icon]").forEach((el) => el.innerHTML = icon(el.dataset.icon));
 }
 hydrate();
+const editorSelection=new EditorSelection($('#note-body'));
+document.addEventListener('selectionchange',()=>editorSelection.capture());
+$('.format-toolbar').addEventListener('mousedown',event=>{
+  if(event.target.closest('button')){editorSelection.capture();event.preventDefault()}
+});
 const initialProjects = [];
 const initialNotes = [];
 let projects = desktop ? [] : initialProjects, notes = desktop ? [] : initialNotes;
@@ -136,6 +142,7 @@ function renderList() {
   $("#note-list").innerHTML = list.length ? list.map((n) => `<button class="note-card ${n.id === selected ? "active" : ""}" data-note="${esc(n.id)}" aria-pressed="${n.id === selected}"><div class="card-top ${n.type === "Problem" ? "problem" : n.type === "To-do" ? "todo" : ""}">${icon(kindIcon(n.type))}${esc(n.type || "Uncategorized")}${n.star ? `<span class="card-star">${icon("star")}</span>` : ""}</div><h3>${esc(n.title || "Untitled note")}</h3><p>${esc(n.preview)}</p><div class="card-bottom"><span>${esc(n.time)}</span><span class="card-tag">${esc(n.type || "Uncategorized")}</span></div></button>`).join("") : '<div class="empty-state">No notes here yet.<br>Create a note to get started.</div>';
 }
 function renderEditor() {
+  editorSelection.reset();
   const n = notes.find((n2) => n2.id === selected);
   $(".document").style.visibility = n ? "visible" : "hidden";
   $(".editor-top").style.visibility = n ? "visible" : "hidden";
@@ -163,6 +170,7 @@ function selectScope() {
   render();
 }
 function saveEditor() {
+  editorSelection.capture();
   const n = notes.find((n2) => n2.id === selected);
   if (!n) return;
   n.title = $("#note-title").innerText.replace(/\n/g, " ");
@@ -175,6 +183,7 @@ function saveEditor() {
   renderList();
 }
 $("#note-title").addEventListener("input", saveEditor);
+$('#note-title').addEventListener('focus',()=>editorSelection.reset());
 $("#note-title").addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
@@ -182,6 +191,12 @@ $("#note-title").addEventListener("keydown", (e) => {
   }
 });
 $("#note-body").addEventListener("input", saveEditor);
+$('#note-body').addEventListener('keydown',event=>{
+  if(handleEditorTab(event,$('#note-body'),editorSelection))saveEditor();
+  else if(event.key==='Escape'){event.preventDefault();$('#normal-text').focus()}
+});
+$('#note-body').addEventListener('mouseup',()=>editorSelection.capture());
+$('#note-body').addEventListener('keyup',()=>editorSelection.capture());
 $("#note-body").addEventListener("change", (e) => {
   if (e.target.type === "checkbox") {
     e.target.toggleAttribute("checked", e.target.checked);
@@ -326,29 +341,53 @@ $("#export-note").onclick = async () => {
   closeMenu();
   toast("Note exported");
 };
+$('#normal-text').onmousedown=event=>event.preventDefault();
+$('#normal-text').onclick=()=>{
+  const editor=$('#note-body');editorSelection.restore();
+  document.execCommand('removeFormat',false,null);
+  document.execCommand('formatBlock',false,'p');
+  // Paragraph formatting can leave a surrounding quote container in place.
+  for(let depth=0;depth<8;depth++){
+    const anchor=window.getSelection()?.anchorNode;
+    const element=anchor?.nodeType===Node.ELEMENT_NODE?anchor:anchor?.parentElement;
+    const quote=element?.closest('blockquote');
+    if(!quote||!editor.contains(quote))break;
+    document.execCommand('outdent',false,null);
+    if(quote.contains(window.getSelection()?.anchorNode))break;
+  }
+  saveEditor();
+};
 document.querySelectorAll("[data-format]").forEach((b) => {
   b.onmousedown = (e) => e.preventDefault();
   b.onclick = () => {
-    $("#note-body").focus();
+    editorSelection.restore();
     document.execCommand(b.dataset.format, false, b.dataset.value || null);
     saveEditor();
   };
 });
 $("#insert-check").onmousedown = (e) => e.preventDefault();
 $("#insert-check").onclick = () => {
-  $("#note-body").focus();
-  document.execCommand("insertHTML", false, '<label class="check-row"><input type="checkbox"><span>New task</span></label><p><br></p>');
+  const current=editorSelection.restore(),text=current.toString(),id='task-'+crypto.randomUUID();
+  document.execCommand('insertHTML',false,`<div class="check-row" id="${id}"><input type="checkbox" contenteditable="false" aria-label="Complete task"><span class="task-text" contenteditable="true" role="textbox" aria-label="Task text">${text?esc(text):'<br>'}</span></div>`);
+  const row=document.getElementById(id),target=row?.querySelector('.task-text');
+  if(target){
+    row.removeAttribute('id');target.focus({preventScroll:true});
+    const range=document.createRange();range.selectNodeContents(target);range.collapse(!text);
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+    editorSelection.capture();
+  }
   saveEditor();
 };
 $("#insert-code").onmousedown = (e) => e.preventDefault();
 $("#insert-code").onclick = () => {
-  $("#note-body").focus();
-  document.execCommand("formatBlock", false, "pre");
+  const range=editorSelection.restore(),text=range.toString();
+  if(!range.collapsed&&!text.includes('\n'))document.execCommand('insertHTML',false,`<code>${esc(text)}</code>`);
+  else document.execCommand("formatBlock", false, "pre");
   saveEditor();
 };
 $("#insert-rule").onmousedown = (e) => e.preventDefault();
 $("#insert-rule").onclick = () => {
-  $("#note-body").focus();
+  editorSelection.restore();
   document.execCommand("insertHorizontalRule");
   saveEditor();
 };

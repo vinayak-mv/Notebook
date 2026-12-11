@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 import {SaveQueue} from '../save-queue.js';
+import {EditorSelection,handleEditorTab} from '../editor-interactions.js';
 
 async function harness({empty=false,savedTheme=null}={}){
   const html=(await fs.readFile(new URL('../index.html',import.meta.url),'utf8')).replace(/<script[^>]*>[\s\S]*?<\/script>/g,'');
@@ -29,7 +30,7 @@ async function harness({empty=false,savedTheme=null}={}){
     }
     throw new Error('Unexpected command: '+command);
   };
-  Object.assign(window,{toHtml,toMarkdown,enableTasks,SaveQueue,invoke,isTauri:()=>true,open:async()=>null,save:async()=>null,message:async text=>messages.push(text),ask:async()=>false,getCurrentWindow:()=>({onCloseRequested:async handler=>{closeHandler=handler},destroy:async()=>{destroyed=true},isMaximized:async()=>false,onResized:async()=>()=>{},minimize:async()=>windowCalls.push('minimize'),toggleMaximize:async()=>windowCalls.push('maximize'),close:async()=>closeHandler({preventDefault(){}})}),structuredClone});
+  Object.assign(window,{toHtml,toMarkdown,enableTasks,SaveQueue,EditorSelection,handleEditorTab,invoke,isTauri:()=>true,open:async()=>null,save:async()=>null,message:async text=>messages.push(text),ask:async()=>false,getCurrentWindow:()=>({onCloseRequested:async handler=>{closeHandler=handler},destroy:async()=>{destroyed=true},isMaximized:async()=>false,onResized:async()=>()=>{},minimize:async()=>windowCalls.push('minimize'),toggleMaximize:async()=>windowCalls.push('maximize'),close:async()=>closeHandler({preventDefault(){}})}),structuredClone});
   const source=(await fs.readFile(new URL('../app.js',import.meta.url),'utf8')).replace(/^import .*;\r?$/gm,'');
   await window.eval('(async()=>{'+source+'\n})()');
   return {window,document:window.document,writes,messages,windowCalls,themeWrites,forgotten,close:()=>closeHandler({preventDefault(){}}),fail:()=>failed=true,retry:()=>failed=false,get destroyed(){return destroyed}};
@@ -62,6 +63,60 @@ test('theme icon restores the saved preference and persists changes without writ
   assert.deepEqual(h.themeWrites,['light','dark']);assert.equal(h.writes.length,0);
   assert.equal(h.window.localStorage.getItem('project-notebook-theme'),'dark');
   assert.equal($('meta[name="theme-color"]').content,'#090909');
+});
+
+test('reselecting an edited note keeps code blocks and removed bold formatting',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector);
+  const editor=$('#note-body');
+  editor.innerHTML='<p><strong style="font-weight: normal">Plain after unbolding</strong></p><pre>node build.js\npython build.py</pre>';
+  editor.dispatchEvent(new h.window.Event('input',{bubbles:true}));
+  $('[data-note]').click();
+  assert.ok($('#note-body pre code'));
+  assert.match($('#note-body').textContent,/Plain after unbolding/);
+  assert.equal($('#note-body strong'),null);
+  await h.close();
+  assert.match(h.writes[0].document.notes[0].body,/```\nnode build\.js\npython build\.py\n```/);
+  assert.doesNotMatch(h.writes[0].document.notes[0].body,/\*\*Plain/);
+});
+
+test('toolbar formatting restores the highlighted substring and selective code is inline',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector),editor=$('#note-body');
+  editor.innerHTML='<p>Before imaging_upload_files after</p>';editor.focus();
+  const range=h.document.createRange(),text=editor.querySelector('p').firstChild;
+  const start=text.data.indexOf('imaging_upload_files'),end=start+'imaging_upload_files'.length;
+  range.setStart(text,start);range.setEnd(text,end);h.window.getSelection().removeAllRanges();h.window.getSelection().addRange(range);
+  h.document.dispatchEvent(new h.window.Event('selectionchange'));
+  $('#insert-code').focus();h.window.getSelection().removeAllRanges();
+  h.document.execCommand=(command,_,value)=>{
+    assert.equal(command,'insertHTML');assert.equal(h.window.getSelection().toString(),'imaging_upload_files');
+    const selectedRange=h.window.getSelection().getRangeAt(0);
+    selectedRange.deleteContents();selectedRange.insertNode(selectedRange.createContextualFragment(value));return true;
+  };
+  $('#insert-code').click();
+  assert.equal(editor.querySelector('code').textContent,'imaging_upload_files');
+  assert.equal(editor.querySelector('pre'),null);assert.equal(editor.textContent,'Before imaging_upload_files after');
+  $('[data-note]').click();assert.equal($('#note-body code').textContent,'imaging_upload_files');
+  await h.close();assert.match(h.writes[0].document.notes[0].body,/Before `imaging_upload_files` after/);
+});
+
+test('new checklist items start blank with the caret in editable task text',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector),editor=$('#note-body');
+  editor.innerHTML='<p><br></p>';editor.focus();
+  const range=h.document.createRange();range.selectNodeContents(editor);range.collapse(false);
+  h.window.getSelection().removeAllRanges();h.window.getSelection().addRange(range);h.document.dispatchEvent(new h.window.Event('selectionchange'));
+  h.document.execCommand=(command,_,html)=>{
+    assert.equal(command,'insertHTML');const current=h.window.getSelection().getRangeAt(0);
+    current.deleteContents();current.insertNode(current.createContextualFragment(html));return true;
+  };
+  $('#insert-check').click();
+  const task=editor.querySelector('.task-text'),checkbox=editor.querySelector('input');
+  assert.equal(task.textContent,'');assert.equal(checkbox.checked,false);
+  assert.equal(task.contains(h.window.getSelection().anchorNode),true);
+  task.click();assert.equal(checkbox.checked,false);
+  task.textContent='Write the release notes';task.dispatchEvent(new h.window.Event('input',{bubbles:true}));
+  $('[data-note]').click();assert.equal($('#note-body .task-text').textContent.trim(),'Write the release notes');
+  await h.close();assert.match(h.writes[0].document.notes[0].body,/- \[ \] Write the release notes/);
+  assert.doesNotMatch(h.writes[0].document.notes[0].body,/New task/);
 });
 
 test('removing a project requires confirmation and only forgets its workspace entry',async()=>{
