@@ -13,6 +13,7 @@ import { toMarkdown, toHtml, enableTasks } from "./markdown.js";
 import { SaveQueue } from "./save-queue.js";
 const desktop = isTauri();
 icons.notebook='<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18m3-13h5m-5 4h5m-5 4h4M3 7h4M3 12h4M3 17h4"/>';
+icons.settings='<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/>';
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || icons.file}</svg>`;
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function hydrate() {
@@ -126,6 +127,7 @@ function renderHeader() {
   $('#section-description').textContent=!projects.length?'Open a project folder to start your notes.':view==='all'?'Every thought, across every project.':view==='starred'?'The notes you want to keep close.':view==='project'?'Your project notes. Add sections and categories when you need them.':'Ideas, open questions, and next steps.';
   $('#breadcrumb-project').textContent=p?.name||'Workspace';
   $('#breadcrumb-section').textContent=view==='section'?section:view==='project'?'All project notes':title;
+  $('#project-settings').hidden=!projects.length;
   renderFilters();
 }
 function renderList() {
@@ -503,6 +505,70 @@ async function reloadProject() {
   $("#save-status").textContent = "Loaded from DOC.md";
   toast("Reloaded DOC.md");
 }
+let settingsBusy=false;
+function renderProjectSettings(id){
+  const p=projects.find(p=>p.id===id)||projects[0];if(!p)return;
+  $('#settings-project').innerHTML=projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('#settings-project').value=p.id;
+  $('#settings-project-path').textContent=p.path||'Browser preview';
+  $('#settings-category-count').textContent=p.categories.length;
+  $('#settings-categories').innerHTML=p.categories.length?p.categories.map(category=>{
+    const count=notes.filter(n=>n.project===p.id&&n.type===category).length;
+    return `<div class="settings-category-row"><div><span>${esc(category)}</span><small>${count} ${count===1?'note':'notes'}</small></div><button class="category-remove" data-remove-category="${esc(category)}" aria-label="Remove category ${esc(category)}">Remove</button></div>`;
+  }).join(''):'<div class="settings-empty">No categories in this project yet.</div>';
+}
+function confirmRemoval(title,description,label){
+  return new Promise(resolve=>{
+    const dialog=$('#warning-dialog');
+    $('#warning-title').textContent=title;$('#warning-description').textContent=description;$('#confirm-warning').textContent=label;
+    const finish=confirmed=>{dialog.close();dialog.removeEventListener('cancel',cancel);resolve(confirmed)};
+    const cancel=event=>{event.preventDefault();finish(false)};
+    $('#cancel-warning').onclick=()=>finish(false);$('#confirm-warning').onclick=()=>finish(true);
+    dialog.addEventListener('cancel',cancel);dialog.showModal();$('#cancel-warning').focus();
+  });
+}
+async function withProjectSettings(action){
+  if(settingsBusy)return;settingsBusy=true;$('#settings-status').textContent='';
+  const controls=[...$('#project-settings-dialog').querySelectorAll('button,select')];controls.forEach(control=>control.disabled=true);
+  try{await action()}catch(error){$('#settings-status').textContent=String(error);if(queue.error)showError(error)}
+  finally{settingsBusy=false;controls.forEach(control=>control.disabled=false)}
+}
+$('#project-settings').onclick=()=>{
+  if(!projects.length)return;renderProjectSettings(project);$('#settings-status').textContent='';$('#project-settings-dialog').showModal();
+};
+$('#settings-project').onchange=event=>{renderProjectSettings(event.target.value);$('#settings-status').textContent=''};
+$('#close-project-settings').onclick=()=>$('#project-settings-dialog').close();
+$('#project-settings-dialog').addEventListener('cancel',event=>{if(settingsBusy)event.preventDefault()});
+$('#settings-categories').onclick=event=>{
+  const button=event.target.closest('[data-remove-category]');if(!button)return;
+  const id=$('#settings-project').value,category=button.dataset.removeCategory;
+  withProjectSettings(async()=>{
+    const p=projects.find(p=>p.id===id);if(!p||!p.categories.includes(category))return;
+    const count=notes.filter(n=>n.project===id&&n.type===category).length;
+    if(!await confirmRemoval(`Remove “${category}”?`,`${count} ${count===1?'note will':'notes will'} become uncategorized in “${p.name}”. No notes will be deleted.`,'Remove category'))return;
+    if(desktop)await queue.flush();
+    p.categories=p.categories.filter(value=>value!==category);
+    for(const note of notes)if(note.project===id&&note.type===category){note.type='';note.updatedAt=new Date().toISOString()}
+    filter='all';persist();selectScope();renderProjectSettings(id);
+    if(desktop)await queue.flush();
+    $('#settings-status').textContent='Category removed. All notes were kept.';
+  });
+};
+$('#remove-project').onclick=()=>{
+  const id=$('#settings-project').value;
+  withProjectSettings(async()=>{
+    const p=projects.find(p=>p.id===id);if(!p)return;
+    if(!await confirmRemoval(`Remove “${p.name}”?`,'This removes the project from your workspace. Its folder, DOC.md, and backups stay on disk. You can open the folder again later.','Remove project'))return;
+    if(desktop){await queue.flush();await invoke('forget_project',{id})}
+    projects=projects.filter(p=>p.id!==id);notes=notes.filter(n=>n.project!==id);
+    snapshots.delete(id);revisions.delete(id);collapsedProjects.delete(id);
+    if(deletedNote?.project===id)deletedNote=null;
+    if(project===id){project=projects[0]?.id;section='';view=project?'project':'all'}
+    filter='all';selected=undefined;
+    if(!desktop)persist();selectScope();$('#project-settings-dialog').close();
+    toast('Project removed from workspace. Files were kept.');
+  });
+};
 async function setupWindow(){
   document.addEventListener('keydown',e=>{if(e.key==='Tab')document.body.classList.add('using-keyboard')});
   document.addEventListener('pointerdown',()=>document.body.classList.remove('using-keyboard'));

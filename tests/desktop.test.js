@@ -16,11 +16,12 @@ async function harness({empty=false,savedTheme=null}={}){
   globalThis.window=window;globalThis.document=window.document;
   const {toHtml,toMarkdown,enableTasks}=await import('../markdown.js');
   let closeHandler,failed=false,destroyed=false;
-  const writes=[],messages=[],windowCalls=[],themeWrites=[];
+  const writes=[],messages=[],windowCalls=[],themeWrites=[],forgotten=[];
   const project=id=>({id,path:`C:/projects/${id}/DOC.md`,revision:'original-'+id,document:{name:id,sections:empty?[]:['Overview','Frontend'],categories:[],notes:empty?[]:[{id:'imported-document',section:'Overview',type:'Common',title:'Note from '+id,star:false,updatedAt:'',body:'- [ ] A task\n\nContent from '+id}]}});
   const invoke=async(command,args)=>{
     if(command==='load_settings')return {theme:savedTheme};
     if(command==='save_theme'){themeWrites.push(args.theme);return}
+    if(command==='forget_project'){forgotten.push(args.id);return}
     if(command==='load_workspace')return {projects:[project('p1'),project('p2')],errors:[]};
     if(command==='save_project'){
       if(failed)throw new Error('DOC.md changed externally');
@@ -31,7 +32,7 @@ async function harness({empty=false,savedTheme=null}={}){
   Object.assign(window,{toHtml,toMarkdown,enableTasks,SaveQueue,invoke,isTauri:()=>true,open:async()=>null,save:async()=>null,message:async text=>messages.push(text),ask:async()=>false,getCurrentWindow:()=>({onCloseRequested:async handler=>{closeHandler=handler},destroy:async()=>{destroyed=true},isMaximized:async()=>false,onResized:async()=>()=>{},minimize:async()=>windowCalls.push('minimize'),toggleMaximize:async()=>windowCalls.push('maximize'),close:async()=>closeHandler({preventDefault(){}})}),structuredClone});
   const source=(await fs.readFile(new URL('../app.js',import.meta.url),'utf8')).replace(/^import .*;\r?$/gm,'');
   await window.eval('(async()=>{'+source+'\n})()');
-  return {window,document:window.document,writes,messages,windowCalls,themeWrites,close:()=>closeHandler({preventDefault(){}}),fail:()=>failed=true,retry:()=>failed=false,get destroyed(){return destroyed}};
+  return {window,document:window.document,writes,messages,windowCalls,themeWrites,forgotten,close:()=>closeHandler({preventDefault(){}}),fail:()=>failed=true,retry:()=>failed=false,get destroyed(){return destroyed}};
 }
 
 test('native startup reads DOC.md data; duplicate note IDs across projects stay isolated',async()=>{
@@ -61,6 +62,37 @@ test('theme icon restores the saved preference and persists changes without writ
   assert.deepEqual(h.themeWrites,['light','dark']);assert.equal(h.writes.length,0);
   assert.equal(h.window.localStorage.getItem('project-notebook-theme'),'dark');
   assert.equal($('meta[name="theme-color"]').content,'#090909');
+});
+
+test('removing a project requires confirmation and only forgets its workspace entry',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector);
+  $('#project-settings').click();$('#remove-project').click();
+  assert.equal($('#warning-dialog').open,true);
+  assert.match($('#warning-description').textContent,/DOC.md.*stay on disk/);
+  assert.equal(h.forgotten.length,0);$('#cancel-warning').click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(h.document.querySelectorAll('[data-project]').length,2);
+  $('#remove-project').click();$('#confirm-warning').click();
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.deepEqual(h.forgotten,['p1']);assert.equal(h.document.querySelectorAll('[data-project]').length,1);
+  assert.equal($('[data-project="p1"]'),null);assert.equal($('#section-title').textContent,'p2');
+  assert.equal($('#project-settings-dialog').open,false);assert.equal(h.writes.length,0);
+  await h.close();
+});
+
+test('category removal preserves notes and only updates the chosen project after confirmation',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector);
+  $('#project-settings').click();$('#settings-project').value='p2';$('#settings-project').dispatchEvent(new h.window.Event('change'));
+  $('[data-remove-category]').click();assert.equal($('#warning-dialog').open,true);
+  assert.match($('#warning-description').textContent,/1 note will become uncategorized/);
+  $('#cancel-warning').click();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(h.writes.length,0);
+  $('[data-remove-category]').click();$('#confirm-warning').click();await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(h.writes.length,1);assert.equal(h.writes[0].id,'p2');
+  assert.deepEqual(h.writes[0].document.categories,[]);assert.equal(h.writes[0].document.notes.length,1);
+  assert.equal(h.writes[0].document.notes[0].type,'');assert.match(h.writes[0].document.notes[0].body,/Content from p2/);
+  $('#settings-project').value='p1';$('#settings-project').dispatchEvent(new h.window.Event('change'));
+  assert.equal($('[data-remove-category]').dataset.removeCategory,'Common');assert.equal(h.forgotten.length,0);
+  await h.close();
 });
 
 test('project dropdown toggles and note menu starts closed',async()=>{

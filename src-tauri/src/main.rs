@@ -141,6 +141,30 @@ fn open_project(
 }
 
 #[tauri::command]
+fn forget_project(
+    id: String,
+    app: tauri::AppHandle,
+    state: State<Mutex<Workspace>>,
+) -> Result<(), String> {
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    let folder = state.folders.get(&id).ok_or("Unknown project")?.clone();
+    let path = registry_path(&app)?;
+    let mut registry: Registry = match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Registry::default(),
+        Err(e) => return Err(e.to_string()),
+    };
+    registry.folders.retain(|saved| saved != &folder);
+    atomic_write(
+        &path,
+        &serde_json::to_vec_pretty(&registry).map_err(|e| e.to_string())?,
+    )?;
+    // Only forget the registered folder. Never delete project files or DOC.md.
+    state.folders.remove(&id);
+    Ok(())
+}
+
+#[tauri::command]
 fn save_project(
     id: String,
     expected_revision: String,
@@ -183,6 +207,7 @@ fn main() {
             load_settings,
             save_theme,
             open_project,
+            forget_project,
             save_project,
             reload_project,
             export_text,
