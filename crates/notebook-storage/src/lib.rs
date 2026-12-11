@@ -25,6 +25,8 @@ pub struct Document {
     pub name: String,
     pub sections: Vec<String>,
     #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
     pub notes: Vec<Note>,
 }
 
@@ -40,8 +42,14 @@ fn json_comment<T: Serialize>(value: &T) -> Result<String, String> {
 }
 
 fn validate(doc: &Document) -> Result<(), String> {
-    if doc.name.trim().is_empty() || doc.sections.is_empty() {
-        return Err("Project name and at least one section are required".into());
+    if doc.name.trim().is_empty() {
+        return Err("Project name is required".into());
+    }
+    let mut categories = HashSet::new();
+    for category in &doc.categories {
+        if category.trim().is_empty() || !categories.insert(category) {
+            return Err("Category names must be nonempty and unique".into());
+        }
     }
     let mut sections = HashSet::new();
     for section in &doc.sections {
@@ -51,11 +59,14 @@ fn validate(doc: &Document) -> Result<(), String> {
     }
     let mut ids = HashSet::new();
     for note in &doc.notes {
-        if note.id.is_empty() || !ids.insert(&note.id) || !sections.contains(&note.section) {
+        if note.id.is_empty()
+            || !ids.insert(&note.id)
+            || (!note.section.is_empty() && !sections.contains(&note.section))
+        {
             return Err("Invalid note ID or section".into());
         }
-        if !["Common", "To-do", "Problem", "Decision"].contains(&note.kind.as_str()) {
-            return Err("Unsupported note type".into());
+        if !note.kind.is_empty() && !categories.contains(&note.kind) {
+            return Err("Unknown note category".into());
         }
         if note.body.lines().any(|line| line == END) {
             return Err(
@@ -77,9 +88,11 @@ pub fn encode(doc: &Document) -> Result<String, String> {
         json_comment(&metadata)?,
         doc.name.replace(['\r', '\n'], " ")
     );
-    for section in &doc.sections {
-        out.push_str(&format!("\n## {}\n", section.replace(['\r', '\n'], " ")));
-        for note in doc.notes.iter().filter(|n| &n.section == section) {
+    for section in std::iter::once("").chain(doc.sections.iter().map(String::as_str)) {
+        if !section.is_empty() {
+            out.push_str(&format!("\n## {}\n", section.replace(['\r', '\n'], " ")));
+        }
+        for note in doc.notes.iter().filter(|n| n.section == section) {
             let metadata = Note {
                 body: String::new(),
                 ..note.clone()
@@ -106,14 +119,15 @@ pub fn decode(text: &str, fallback_name: &str) -> Result<Document, String> {
         }
         return Ok(Document {
             name: fallback_name.into(),
-            sections: vec!["Overview".into(), "Frontend".into(), "Backend".into()],
+            sections: vec![],
+            categories: vec![],
             notes: if text.is_empty() {
                 vec![]
             } else {
                 vec![Note {
                     id: "imported-document".into(),
-                    section: "Overview".into(),
-                    kind: "Common".into(),
+                    section: String::new(),
+                    kind: String::new(),
                     title: "Imported DOC.md".into(),
                     star: false,
                     updated_at: String::new(),
@@ -161,6 +175,12 @@ pub fn decode(text: &str, fallback_name: &str) -> Result<Document, String> {
             doc.notes.push(note);
         } else if !(line.is_empty() || line.starts_with("# ") || line.starts_with("## ")) {
             return Err("Text found outside a note. Move it inside a note before saving".into());
+        }
+    }
+    // Old files stored category names only on notes. Preserve those names on upgrade.
+    for note in &doc.notes {
+        if !note.kind.is_empty() && !doc.categories.contains(&note.kind) {
+            doc.categories.push(note.kind.clone());
         }
     }
     validate(&doc)?;
@@ -237,6 +257,7 @@ mod tests {
         Document {
             name: "My project --> 🦀".into(),
             sections: vec!["Frontend".into(), "Backend".into()],
+            categories: vec!["To-do".into()],
             notes: vec![Note {
                 id: "note-1".into(),
                 section: "Frontend".into(),
@@ -256,7 +277,32 @@ mod tests {
     #[test]
     fn import_plain_markdown_without_losing_content() {
         let text = "# Existing\n\nAn important note.\n";
-        assert_eq!(decode(text, "Project").unwrap().notes[0].body, text);
+        let d = decode(text, "Project").unwrap();
+        assert_eq!(d.notes[0].body, text);
+        assert!(d.sections.is_empty());
+        assert!(d.categories.is_empty());
+        assert!(d.notes[0].section.is_empty());
+        assert!(d.notes[0].kind.is_empty());
+        assert_eq!(decode(&encode(&d).unwrap(), "Project").unwrap(), d);
+    }
+    #[test]
+    fn new_projects_have_no_predefined_organization() {
+        let d = decode("", "New project").unwrap();
+        assert!(d.sections.is_empty());
+        assert!(d.categories.is_empty());
+        assert!(d.notes.is_empty());
+        assert_eq!(decode(&encode(&d).unwrap(), "New project").unwrap(), d);
+    }
+    #[test]
+    fn custom_categories_and_uncategorized_notes_round_trip() {
+        let mut d = doc();
+        d.categories = vec!["Research & design".into()];
+        d.notes[0].kind = "Research & design".into();
+        assert_eq!(decode(&encode(&d).unwrap(), "P").unwrap(), d);
+        d.notes[0].kind = String::new();
+        d.notes[0].section = String::new();
+        d.sections.clear();
+        assert_eq!(decode(&encode(&d).unwrap(), "P").unwrap(), d);
     }
     #[test]
     fn reject_malformed_or_future_versions() {

@@ -1,4 +1,4 @@
-<!-- project-notebook:v1 {"name":"Documentation reader","sections":["Overview","Frontend","Backend"],"notes":[]} -->
+<!-- project-notebook:v1 {"name":"Documentation reader","sections":["Overview","Frontend","Backend"],"categories":["Common","To-do","Decision"],"notes":[]} -->
 # Documentation reader
 
 ## Overview

@@ -4,17 +4,23 @@ import fs from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 import {SaveQueue} from '../save-queue.js';
 
-async function harness(){
+async function harness({empty=false,savedTheme=null}={}){
   const html=(await fs.readFile(new URL('../index.html',import.meta.url),'utf8')).replace(/<script[^>]*>[\s\S]*?<\/script>/g,'');
   const dom=new JSDOM(html,{url:'https://tauri.localhost',runScripts:'outside-only'});
   const {window}=dom;
+  const style=window.document.createElement('style');style.textContent=await fs.readFile(new URL('../styles.css',import.meta.url),'utf8');window.document.head.append(style);
+  const themes=window.document.createElement('style');themes.textContent=await fs.readFile(new URL('../themes.css',import.meta.url),'utf8');window.document.head.append(themes);
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+  window.HTMLDialogElement.prototype.close=function(){this.open=false};
   Object.defineProperty(window.HTMLElement.prototype,'innerText',{get(){return this.textContent},set(value){this.textContent=value}});
   globalThis.window=window;globalThis.document=window.document;
   const {toHtml,toMarkdown,enableTasks}=await import('../markdown.js');
   let closeHandler,failed=false,destroyed=false;
-  const writes=[],messages=[];
-  const project=id=>({id,path:`C:/projects/${id}/DOC.md`,revision:'original-'+id,document:{name:id,sections:['Overview','Frontend'],notes:[{id:'imported-document',section:'Overview',type:'Common',title:'Note from '+id,star:false,updatedAt:'',body:'- [ ] A task\n\nContent from '+id}]}});
+  const writes=[],messages=[],windowCalls=[],themeWrites=[];
+  const project=id=>({id,path:`C:/projects/${id}/DOC.md`,revision:'original-'+id,document:{name:id,sections:empty?[]:['Overview','Frontend'],categories:[],notes:empty?[]:[{id:'imported-document',section:'Overview',type:'Common',title:'Note from '+id,star:false,updatedAt:'',body:'- [ ] A task\n\nContent from '+id}]}});
   const invoke=async(command,args)=>{
+    if(command==='load_settings')return {theme:savedTheme};
+    if(command==='save_theme'){themeWrites.push(args.theme);return}
     if(command==='load_workspace')return {projects:[project('p1'),project('p2')],errors:[]};
     if(command==='save_project'){
       if(failed)throw new Error('DOC.md changed externally');
@@ -22,10 +28,10 @@ async function harness(){
     }
     throw new Error('Unexpected command: '+command);
   };
-  Object.assign(window,{toHtml,toMarkdown,enableTasks,SaveQueue,invoke,isTauri:()=>true,open:async()=>null,save:async()=>null,message:async text=>messages.push(text),ask:async()=>false,getCurrentWindow:()=>({onCloseRequested:async handler=>{closeHandler=handler},destroy:async()=>{destroyed=true}}),structuredClone});
+  Object.assign(window,{toHtml,toMarkdown,enableTasks,SaveQueue,invoke,isTauri:()=>true,open:async()=>null,save:async()=>null,message:async text=>messages.push(text),ask:async()=>false,getCurrentWindow:()=>({onCloseRequested:async handler=>{closeHandler=handler},destroy:async()=>{destroyed=true},isMaximized:async()=>false,onResized:async()=>()=>{},minimize:async()=>windowCalls.push('minimize'),toggleMaximize:async()=>windowCalls.push('maximize'),close:async()=>closeHandler({preventDefault(){}})}),structuredClone});
   const source=(await fs.readFile(new URL('../app.js',import.meta.url),'utf8')).replace(/^import .*;\r?$/gm,'');
   await window.eval('(async()=>{'+source+'\n})()');
-  return {window,document:window.document,writes,messages,close:()=>closeHandler({preventDefault(){}}),fail:()=>failed=true,retry:()=>failed=false,get destroyed(){return destroyed}};
+  return {window,document:window.document,writes,messages,windowCalls,themeWrites,close:()=>closeHandler({preventDefault(){}}),fail:()=>failed=true,retry:()=>failed=false,get destroyed(){return destroyed}};
 }
 
 test('native startup reads DOC.md data; duplicate note IDs across projects stay isolated',async()=>{
@@ -40,6 +46,87 @@ test('native startup reads DOC.md data; duplicate note IDs across projects stay 
   assert.equal(h.writes[0].document.notes[0].id,'imported-document');
   assert.equal(h.writes[0].document.notes[0].body,'Updated backend plan');
   assert.equal(h.window.localStorage.getItem('project-notebook-v1'),null);
+});
+
+test('theme icon restores the saved preference and persists changes without writing project notes',async()=>{
+  const h=await harness({savedTheme:'dark'}),$=selector=>h.document.querySelector(selector);
+  assert.equal(h.document.documentElement.dataset.theme,'dark');
+  assert.equal($('#theme-toggle').getAttribute('aria-label'),'Switch to light mode');
+  assert.equal(h.document.documentElement.style.colorScheme,'dark');
+  assert.equal(h.document.documentElement.style.getPropertyValue('--paper'),'');
+  assert.equal(h.window.getComputedStyle(h.document.documentElement).getPropertyValue('--paper'),'#0c0c0c');
+  $('#theme-toggle').click();assert.equal(h.document.documentElement.dataset.theme,'light');
+  assert.equal($('#theme-toggle').getAttribute('aria-label'),'Switch to dark mode');
+  $('#theme-toggle').click();await h.close();
+  assert.deepEqual(h.themeWrites,['light','dark']);assert.equal(h.writes.length,0);
+  assert.equal(h.window.localStorage.getItem('project-notebook-theme'),'dark');
+  assert.equal($('meta[name="theme-color"]').content,'#090909');
+});
+
+test('project dropdown toggles and note menu starts closed',async()=>{
+  const h=await harness();const row=()=>h.document.querySelector('[data-project="p1"]');
+  assert.equal(row().getAttribute('aria-expanded'),'true');
+  row().click();assert.equal(row().getAttribute('aria-expanded'),'false');
+  assert.equal(h.document.querySelector('#tree-p1').hidden,true);
+  row().click();assert.equal(row().getAttribute('aria-expanded'),'true');
+  assert.equal(h.document.querySelector('#tree-p1').hidden,false);
+  assert.equal(h.document.querySelector('#note-menu').hidden,true);
+  assert.equal(h.window.getComputedStyle(h.document.querySelector('#note-menu')).display,'none');
+  h.document.querySelector('#more-note').click();assert.equal(h.document.querySelector('#note-menu').hidden,false);
+  h.document.querySelector('#more-note').click();assert.equal(h.document.querySelector('#note-menu').hidden,true);
+  await h.close();
+});
+
+test('new projects have no defaults and user sections and categories save to DOC.md',async()=>{
+  const h=await harness({empty:true});const $=selector=>h.document.querySelector(selector);
+  assert.equal(h.document.querySelectorAll('[data-section]').length,0);
+  assert.equal(h.document.querySelectorAll('[data-category]').length,0);
+  $('[data-add-section="p1"]').click();$('#create-name').value='Infrastructure';
+  $('#create-form').dispatchEvent(new h.window.Event('submit',{cancelable:true}));
+  $('#add-category').click();
+  $('#create-name').value='Research & design';$('#create-form').dispatchEvent(new h.window.Event('submit',{cancelable:true}));
+  const categoryFilter=$('[data-category]');
+  assert.equal(categoryFilter.dataset.category,'Research & design');categoryFilter.click();
+  $('#new-note').click();
+  assert.equal($('#note-type'),null);
+  assert.equal(h.document.querySelectorAll('[data-note]').length,1);
+  await h.close();const doc=h.writes.at(-1).document;
+  assert.deepEqual(doc.sections,['Infrastructure']);assert.deepEqual(doc.categories,['Research & design']);
+  assert.equal(doc.notes[0].section,'Infrastructure');assert.equal(doc.notes[0].type,'Research & design');
+});
+
+test('sidebar owns project and collapse controls; collapsed rail remains usable',async()=>{
+  const h=await harness(),$=selector=>h.document.querySelector(selector);
+  assert.equal($('#open-project'),null);
+  assert.ok($('#add-project').closest('.sidebar'));
+  assert.equal($('#toggle-sidebar'),null);
+  assert.equal($('#settings'),null);
+  $('#workspace').click();assert.equal($('.app').classList.contains('sidebar-hidden'),true);
+  assert.equal($('#workspace').getAttribute('aria-label'),'Expand sidebar');
+  assert.equal(h.window.getComputedStyle($('.sidebar')).visibility,'visible');
+  assert.equal(h.window.getComputedStyle($('#search-trigger')).display,'flex');
+  assert.equal(h.window.getComputedStyle($('.quick-nav')).display,'grid');
+  assert.equal(h.window.getComputedStyle($('#projects')).display,'block');
+  $('[data-project="p2"]').click();assert.equal($('#section-title').textContent,'p2');
+  assert.equal($('.app').classList.contains('sidebar-hidden'),true);
+  $('#workspace').click();assert.equal($('.app').classList.contains('sidebar-hidden'),false);
+  assert.equal($('#workspace').getAttribute('aria-expanded'),'true');
+  const filters=h.window.getComputedStyle($('.filters'));
+  assert.equal(filters.overflow,'visible');assert.equal(filters.flexWrap,'wrap');
+  await h.close();
+});
+
+test('custom titlebar controls use native window APIs and close flushes edits',async()=>{
+  const h=await harness({empty:true});const $=selector=>h.document.querySelector(selector);
+  assert.equal(h.document.body.classList.contains('desktop'),true);
+  assert.equal($('#workspace').tagName,'BUTTON');
+  $('#window-minimize').click();$('#window-maximize').click();
+  assert.deepEqual(h.windowCalls,['minimize','maximize']);
+  $('#new-note').click();$('#window-close').click();
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(h.destroyed,true);assert.equal(h.writes[0].document.notes[0].section,'');
+  assert.equal(h.writes[0].document.notes[0].type,'');
+  assert.deepEqual(h.writes[0].document.sections,[]);assert.deepEqual(h.writes[0].document.categories,[]);
 });
 
 test('failed native save keeps the app open and retry writes the retained edits',async()=>{

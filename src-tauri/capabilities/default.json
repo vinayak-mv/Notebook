@@ -3,5 +3,5 @@
   "identifier": "main-capability",
   "description": "Local project selection and graceful window closing",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-destroy", "dialog:allow-open", "dialog:allow-save", "dialog:allow-message"]
+  "permissions": ["core:default", "core:window:allow-destroy", "core:window:allow-close", "core:window:allow-minimize", "core:window:allow-is-maximized", "core:window:allow-toggle-maximize", "core:window:allow-start-dragging", "dialog:allow-open", "dialog:allow-save", "dialog:allow-message"]
 }

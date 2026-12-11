@@ -17,22 +17,30 @@ The portable executable needs no app installation and includes the UI, fonts, an
 
 ## Use the desktop app
 
-- **Open project** (or the sidebar's **+**) selects a project folder. The app opens that folder's `DOC.md`, or creates one when none exists.
-- Existing ordinary Markdown becomes one **Imported DOC.md** note under **Overview**. Opening it does not rewrite it; the first edit converts it to the structured format below and backs up the original.
-- Add sections such as Frontend, Backend, Infrastructure, or Overall project. Add notes with Common, To-do, Problem, and Decision types.
+- The **+** beside **Your projects** selects a project folder. The app opens that folder's `DOC.md`, or creates one when none exists.
+- New projects start with no sections or categories. Notes can live directly in the project and remain uncategorized.
+- Existing ordinary Markdown becomes one uncategorized **Imported DOC.md** note at the project level. Opening it does not rewrite it; the first edit converts it to the structured format below and backs up the original.
+- Create your own sections using **Add section** and categories using **New category** at the top. Select a category there before creating a note to place the new note in that category. Categories belong to a project and are saved even if they have no notes. Existing sections and categories in older files are preserved.
+- Click a project row to expand or collapse its sections. Click the app logo to collapse or expand the sidebar; keyboard focus indicators appear on interactive controls when navigating with Tab.
+- The desktop window uses a matching custom titlebar with drag, minimize, maximize/restore, and close controls. Closing still waits for saves.
+- Use the **sun/moon icon** at the top to switch between light and black appearances. With no saved preference, the initial appearance follows your system. The choice is remembered separately from project notes.
+- The project **+** and logo remain accessible in the collapsed rail. There are no separate Open project, collapse, home, or settings buttons.
+- Category controls appear once at the top and wrap into additional rows rather than showing a scrollbar.
 - Edit titles and rich text, toggle tasks, star notes, and search across opened projects with **Ctrl/Cmd + K**. Press **N** outside an input to add a note.
 - Edits autosave after a brief pause. Closing the window waits for pending writes. A failed save keeps the app open and offers retry and a Markdown recovery export.
-- Use **↻** beside Open project to reload manual edits from disk. If there are unsaved edits, the app asks before discarding them.
+- Use **↻** in the top bar to reload manual edits from disk. If there are unsaved edits, the app asks before discarding them.
 - The note menu exports a single note as Markdown. **Export unsaved notes** exports each affected project's in-memory document to a separate recovery Markdown file; it does not discard pending edits.
 
 Project paths are remembered in the OS application-data folder (`workspace.json`). Notes are not stored there or in browser storage in the desktop app. Browser preview mode retains the original sample data and uses browser storage; it cannot access project folders.
+
+The appearance preference is stored beside `workspace.json` in `settings.json` (on Windows, `%APPDATA%\dev.projectnotebook.desktop\settings.json`). A browser-storage copy avoids a light flash on startup and supports the browser preview.
 
 ## DOC.md format
 
 [examples/DOC.md](examples/DOC.md) is a complete example. The file is UTF-8 Markdown with versioned JSON metadata inside HTML comments, so the text remains readable in a code editor and Markdown viewer.
 
 ```markdown
-<!-- project-notebook:v1 {"name":"My project","sections":["Frontend"],"notes":[]} -->
+<!-- project-notebook:v1 {"name":"My project","sections":["Frontend"],"categories":["To-do"],"notes":[]} -->
 # My project
 
 ## Frontend
@@ -45,7 +53,7 @@ Project paths are remembered in the OS application-data folder (`workspace.json`
 <!-- /notebook-note -->
 ```
 
-The Markdown between each note's heading and closing marker is the note body. There is no encoded HTML body or separate notes database. The empty `body` fields in comment metadata are reserved; the Markdown is authoritative. Metadata preserves section membership, type, star state, stable IDs, and edit times. The top metadata comment lists sections, including empty sections. Changing a note's visible `###` heading changes its title on the next reload.
+The Markdown between each note's heading and closing marker is the note body. There is no encoded HTML body or separate notes database. The empty `body` fields in comment metadata are reserved; the Markdown is authoritative. Metadata preserves section membership, category (`type`), star state, stable IDs, and edit times. The top metadata comment lists sections and categories, including empty ones. Empty `section` and `type` strings represent project-level and uncategorized notes. Changing a note's visible `###` heading changes its title on the next reload. Older files without `categories` are upgraded using their existing note types; no extra categories are added.
 
 For manual edits, keep metadata comments and note delimiters intact. Do not put `<!-- /notebook-note -->` on its own line inside a note. Add prose inside a note, not between notes. Unsupported versions, invalid metadata, and malformed notes produce an error instead of being overwritten. The editor supports headings, lists, tasks, quotes, links, code, and tables; editing a note can normalize its Markdown formatting. Raw HTML and remote images are excluded from the rendered editor.
 
@@ -77,6 +85,6 @@ Frontend files are at the root. `src-tauri` contains the desktop shell and comma
 
 ## Validation
 
-Eight JavaScript tests passed, covering Markdown sanitization and conversion, task states, save ordering, retained edits after failure, native startup through a mocked bridge, and isolation of note IDs across projects. The production frontend build and Rust formatting checks passed.
+Thirteen JavaScript tests passed, covering Markdown sanitization and conversion, task states, save ordering, retained edits after failure, native startup through a mocked bridge, isolation of note IDs across projects, collapsible navigation, user-created sections and categories, native titlebar command wiring, the sidebar's collapsed rail, and theme preference restoration and persistence. The production frontend build and Rust formatting checks passed.
 
 Rust storage tests and the native executable could not run locally because Microsoft C++ build tools (`link.exe`) are missing. They run in the Windows workflow. A local browser executable was also unavailable for visual screenshots. Native dialogs, installer execution, and actual WebView behavior still require the first Windows build to be checked.

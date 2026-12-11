@@ -12,22 +12,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toMarkdown, toHtml, enableTasks } from "./markdown.js";
 import { SaveQueue } from "./save-queue.js";
 const desktop = isTauri();
+icons.notebook='<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18m3-13h5m-5 4h5m-5 4h4M3 7h4M3 12h4M3 17h4"/>';
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || icons.file}</svg>`;
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function hydrate() {
   document.querySelectorAll("[data-icon]").forEach((el) => el.innerHTML = icon(el.dataset.icon));
 }
 hydrate();
-const initialProjects = [{ id: "reader", name: "Documentation reader", mark: "▤", sections: ["Overview", "Frontend", "Backend"] }, { id: "portfolio", name: "Personal portfolio", mark: "◈", sections: ["Overview", "Frontend"] }, { id: "api", name: "Side project API", mark: "⌘", sections: ["Overview", "Backend"] }];
-const initialNotes = [
-  { id: 1, project: "reader", section: "Frontend", type: "Common", title: "Interface direction & principles", preview: "A calm reading experience. Less chrome, more room for the content that matters.", tag: "Design", time: "10:42 AM", star: true, label: "The starting point", body: `<p>The goal is simple: make technical documentation feel a little less like work. A quiet interface that gets out of the way, so the content can do its thing.</p><h3>A few principles to build around</h3><ul><li><strong>Content comes first.</strong> Everything else is supporting cast.</li><li><strong>Keep navigation predictable.</strong> You should always know where you are.</li><li><strong>Make room to breathe.</strong> Generous spacing, comfortable line lengths.</li><li><strong>Small details, real purpose.</strong> No decoration for decoration’s sake.</li></ul><div class="callout"><div class="callout-title">${icon("bulb")} A note to future me</div>If a UI element needs an explanation, it probably needs another pass. Start with the simplest version and see how far it gets us.</div><h3>The reading layout</h3><p>Going with a three-column layout: navigation on the left, the document in the middle, and an on-page outline on the right. The outline should collapse on smaller screens.</p><p>Keep the content width around <code>720px</code>. Enough room for code blocks, without making paragraphs feel endless.</p>` },
-  { id: 2, project: "reader", section: "Frontend", type: "To-do", title: "Build the component foundation", preview: "Start with the pieces we’ll use everywhere. Buttons, inputs, and the navigation shell.", tag: "Components", time: "9:18 AM", star: false, label: "Next up", body: '<p>Build a small set of reusable components before putting the reading view together.</p><h3>The first pass</h3><label class="check-row"><input type="checkbox" checked><span>Set up color and spacing tokens</span></label><label class="check-row"><input type="checkbox" checked><span>Build the button variants</span></label><label class="check-row"><input type="checkbox"><span>Create the search input and empty states</span></label><label class="check-row"><input type="checkbox"><span>Build the project navigation</span></label><label class="check-row"><input type="checkbox"><span>Check keyboard focus and contrast</span></label><h3>Keep it small</h3><p>Only add variants once a real use case needs them.</p>' },
-  { id: 3, project: "reader", section: "Frontend", type: "Problem", title: "Code blocks overflow on resize", preview: "Long lines break the document width when the sidebar is expanded.", tag: "Open", time: "Yesterday", star: false, label: "Needs a closer look", body: "<p>Code blocks push the document outside its column when the navigation sidebar expands.</p><h3>How to reproduce</h3><ul><li>Open a document with a long code example.</li><li>Reduce the window to 1024px.</li><li>Expand the project navigation.</li></ul><h3>Likely cause</h3><p>The grid child keeps its intrinsic minimum width. Try <code>min-width: 0</code> on the document column and horizontal scrolling on the code block.</p><pre>.document-column { min-width: 0; }\npre { overflow-x: auto; }</pre>" },
-  { id: 4, project: "reader", section: "Frontend", type: "Decision", title: "Use a local-first approach", preview: "Notes should feel instant. Persist locally first, then think about sync.", tag: "Architecture", time: "Yesterday", star: true, label: "A decision worth keeping", body: "<p>Store notes locally first. Opening a project and editing a note should work without a network connection.</p><h3>Why this makes sense</h3><ul><li>Fast reads and writes.</li><li>No sign-in required to get started.</li><li>Offline work stays possible.</li></ul><h3>Trade-offs</h3><p>Device-to-device sync needs its own design. For now, provide an export so notes can move with the project.</p>" },
-  { id: 5, project: "reader", section: "Frontend", type: "Common", title: "Keyboard shortcuts to support", preview: "A few shortcuts that make moving around feel natural.", tag: "Interaction", time: "Dec 8", star: false, label: "The little details", body: "<p>The main workflows should work without reaching for the mouse.</p><h3>Start here</h3><ul><li><strong>Ctrl / Cmd + K:</strong> find any note.</li><li><strong>N:</strong> create a new note.</li><li><strong>Escape:</strong> close an open menu or dialog.</li><li><strong>Ctrl / Cmd + B:</strong> format selected text in bold.</li></ul><p>Single-key shortcuts should never interrupt typing in the editor.</p>" },
-  { id: 6, project: "reader", section: "Frontend", type: "To-do", title: "Polish the empty states", preview: "A new project should feel like a beginning, not a blank wall.", tag: "Design", time: "Dec 7", star: false, label: "Room to improve", body: '<p>Help the next action feel obvious when there’s nothing here yet.</p><label class="check-row"><input type="checkbox"><span>First project: add a clear note action</span></label><label class="check-row"><input type="checkbox"><span>No search results: keep the query visible</span></label><label class="check-row"><input type="checkbox"><span>No problems: a quiet, positive state</span></label>' },
-  ...["Project roadmap", "Reading experience goals", "Parser architecture", "API response conventions", "Portfolio content outline", "Authentication flow"].map((title, i) => ({ id: 7 + i, project: i < 4 ? "reader" : i === 4 ? "portfolio" : "api", section: i < 2 ? "Overview" : i < 4 ? "Backend" : "Overview", type: i === 0 ? "To-do" : "Common", title, preview: "Working notes and ideas for the next iteration.", tag: "Planning", time: "Dec 6", star: false, label: "Work in progress", body: `<p>${title}. Capture the decisions, open questions, and next steps here.</p><h3>Things to work through</h3><ul><li>Define the scope for the first version.</li><li>Keep the implementation simple.</li><li>Write down decisions as we go.</li></ul>` }))
-];
+const initialProjects = [];
+const initialNotes = [];
 let projects = desktop ? [] : initialProjects, notes = desktop ? [] : initialNotes;
 if (!desktop) try {
   const saved = JSON.parse(localStorage.getItem("project-notebook-v1"));
@@ -37,19 +30,39 @@ if (!desktop) try {
   }
 } catch {
 }
-let project = "reader", section = "Frontend", filter = "all", view = "section", selected = notes.find((n) => n.project === project && n.section === section)?.id || notes[0]?.id, ascending = false, createMode = "project", toastTimer;
-const revisions = /* @__PURE__ */ new Map();
-const snapshots = /* @__PURE__ */ new Map();
+let project = undefined, section = "", filter = "all", view = "all", selected = notes.find((n) => n.project === project && n.section === section)?.id || notes[0]?.id, ascending = false, createMode = "project", toastTimer;
+const collapsedProjects = new Set();
+const revisions = new Map();
+const snapshots = new Map();
+let themeSave=Promise.resolve();
+function applyTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  document.documentElement.style.colorScheme=theme;
+  const label=theme==='dark'?'Switch to light mode':'Switch to dark mode';
+  $('#theme-toggle').setAttribute('aria-label',label);$('#theme-toggle').title=label;
+  $('#theme-toggle').innerHTML=theme==='dark'?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg>';
+  $('meta[name="theme-color"]').content=theme==='dark'?'#090909':'#fbfaf7';
+  try{localStorage.setItem('project-notebook-theme',theme)}catch{}
+}
+async function setupTheme(){
+  let cached;try{cached=localStorage.getItem('project-notebook-theme')}catch{}
+  let theme=['light','dark'].includes(cached)?cached:(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light');
+  if(desktop){try{const settings=await invoke('load_settings');if(['light','dark'].includes(settings.theme))theme=settings.theme}catch{toast('Could not load appearance settings.')}}
+  applyTheme(theme);
+  $('#theme-toggle').onclick=()=>{
+    const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(next);
+    if(desktop)themeSave=themeSave.then(()=>invoke('save_theme',{theme:next})).catch(()=>toast('Appearance changed, but the preference could not be saved.'));
+  };
+}
 const queue = new SaveQueue(async (id, document2) => {
   const revision = await invoke("save_project", { id, expectedRevision: revisions.get(id), document: document2 });
   revisions.set(id, revision);
 }, (status, error) => {
   $("#save-status").textContent = { pending: "Unsaved changes", saving: "Saving DOC.md…", saved: "All changes saved", error: "Save failed — edits kept" }[status];
-  $("#storage-label").textContent = status === "saved" ? "Saved to DOC.md" : status === "error" ? "Unsaved changes" : "Saving to DOC.md…";
   if (error) showError(error);
 });
 function documentFor(p) {
-  return { name: p.name, sections: [...p.sections], notes: notes.filter((n) => n.project === p.id).map((n) => ({ id: String(n.diskId ?? n.id), section: n.section, type: n.type, title: n.title, star: n.star, updatedAt: n.updatedAt || "", body: n.markdown ?? toMarkdown(n.body) })) };
+  return { name: p.name, sections: [...p.sections], categories: [...p.categories], notes: notes.filter((n) => n.project === p.id).map((n) => ({ id: String(n.diskId ?? n.id), section: n.section, type: n.type, title: n.title, star: n.star, updatedAt: n.updatedAt || "", body: n.markdown ?? toMarkdown(n.body) })) };
 }
 function persist() {
   if (desktop) {
@@ -83,53 +96,57 @@ function toast(message2) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("#toast").classList.remove("visible"), 2400);
 }
-const kindIcon = (t) => ({ "Common": "file", "To-do": "check-circle", "Problem": "alert", "Decision": "branch" })[t];
+const kindIcon = () => 'file';
+function inScope(n) {
+  return view === 'all' || (view === 'starred' && n.star) || (view === 'project' && n.project === project) || (view === 'section' && n.project === project && n.section === section);
+}
 function visibleNotes() {
-  let list = notes.filter((n) => (view === "all" || view === "starred" && n.star || view === "section" && n.project === project && n.section === section) && (filter === "all" || n.type === filter));
-  if (desktop) list.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
-  if (desktop) list.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
-  return ascending ? list.slice().reverse() : list;
+  let list=notes.filter(n=>inScope(n)&&(filter==='all'||n.type===filter.slice(9)));
+  if(desktop)list.sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+  return ascending?list.reverse():list;
 }
 function renderProjects() {
-  $("#projects").innerHTML = projects.map((p) => `<button class="project-button" data-project="${esc(p.id)}"><span class="project-emoji">${esc(p.mark)}</span>${esc(p.name)}<span class="chevron">${icon(p.id === project ? "down" : "chevron")}</span></button>${p.id === project ? `<div class="section-tree">${p.sections.map((s) => `<button class="${s === section && view === "section" ? "selected" : ""}" data-section="${esc(s)}">${icon(s === "Frontend" ? "code" : s === "Backend" ? "server" : "globe")}${esc(s)}<span>${notes.filter((n) => n.project === p.id && n.section === s).length}</span></button>`).join("")}<button class="add-section" id="add-section">${icon("plus")}Add section</button></div>` : ""}`).join("");
-  $("#total-count").textContent = notes.length;
-  $("#star-count").textContent = notes.filter((n) => n.star).length;
+  $('#projects').innerHTML=projects.map(p=>{
+    const expanded=!collapsedProjects.has(p.id)&&p.id===project;
+    return `<button class="project-button" data-project="${esc(p.id)}" title="${esc(p.name)}" aria-label="${esc(p.name)}" aria-expanded="${expanded}" aria-controls="tree-${esc(p.id)}"><span class="project-emoji">${icon('folder')}</span><span class="project-name">${esc(p.name)}</span><span class="chevron">${icon(expanded?'down':'chevron')}</span></button><div class="section-tree" id="tree-${esc(p.id)}" ${expanded?'':'hidden'}>${p.sections.map(s=>`<button class="${s===section&&view==='section'?'selected':''}" data-section="${esc(s)}">${icon('folder')}${esc(s)}<span>${notes.filter(n=>n.project===p.id&&n.section===s).length}</span></button>`).join('')}<button class="add-section" data-add-section="${esc(p.id)}">${icon('plus')}Add section</button></div>`;
+  }).join('');
+  $('#total-count').textContent=notes.length;
+  $('#star-count').textContent=notes.filter(n=>n.star).length;
+}
+function renderFilters() {
+  const scope=notes.filter(inScope);
+  const categories=(view==='all'||view==='starred')?[...new Set(projects.flatMap(p=>p.categories))]:(projects.find(p=>p.id===project)?.categories||[]);
+  $('.filters').innerHTML=`<button data-filter="all" class="${filter==='all'?'active':''}">All notes <span>${scope.length}</span></button>${categories.map(category=>`<button data-filter="category" data-category="${esc(category)}" class="${filter==='category:'+category?'active':''}">${icon('file')}${esc(category)}</button>`).join('')}<button id="add-category" class="add-category" ${projects.length?'':'disabled'}>${icon('plus')}New category</button>`;
 }
 function renderHeader() {
-  const p = projects.find((p2) => p2.id === project) || projects[0] || { name: "Your workspace" };
-  $("#project-label").textContent = view === "section" ? p.name : "Your workspace";
-  $("#section-title").innerHTML = `${esc(view === "all" ? "All notes" : view === "starred" ? "Starred notes" : section)}<span class="title-dot">.</span>`;
-  $("#section-description").textContent = view === "all" ? "Every thought, across every project." : view === "starred" ? "The notes you want to keep close." : { Frontend: "The interface, the interactions, and all the little details.", Backend: "The logic, the data, and everything behind the scenes.", Overview: "The big picture, the milestones, and where it all begins." }[section] || "Ideas, open questions, and the next steps.";
-  $("#breadcrumb-project").textContent = p.name;
-  $("#breadcrumb-section").textContent = view === "section" ? section : view === "all" ? "All notes" : "Starred";
-  $("#footer-project").textContent = p.name;
-  $("#footer-section").textContent = section;
-  $("#section-count").textContent = notes.filter((n) => view === "all" || view === "starred" && n.star || view === "section" && n.project === project && n.section === section).length;
-  document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b.dataset.filter === filter));
+  const p=projects.find(p=>p.id===project)||projects[0];
+  const title=view==='all'?'All notes':view==='starred'?'Starred notes':view==='project'?(p?.name||'Project notes'):section;
+  $('#project-label').textContent=(view==='section'||view==='project')?(p?.name||'Your workspace'):'Your workspace';
+  $('#section-title').textContent=title;
+  $('#section-description').textContent=!projects.length?'Open a project folder to start your notes.':view==='all'?'Every thought, across every project.':view==='starred'?'The notes you want to keep close.':view==='project'?'Your project notes. Add sections and categories when you need them.':'Ideas, open questions, and next steps.';
+  $('#breadcrumb-project').textContent=p?.name||'Workspace';
+  $('#breadcrumb-section').textContent=view==='section'?section:view==='project'?'All project notes':title;
+  renderFilters();
 }
 function renderList() {
   const list = visibleNotes();
   $("#list-heading").textContent = `${list.length} ${list.length === 1 ? "note" : "notes"}`;
-  $("#note-list").innerHTML = list.length ? list.map((n) => `<button class="note-card ${n.id === selected ? "active" : ""}" data-note="${esc(n.id)}" aria-pressed="${n.id === selected}"><div class="card-top ${n.type === "Problem" ? "problem" : n.type === "To-do" ? "todo" : ""}">${icon(kindIcon(n.type))}${esc(n.type)}${n.star ? `<span class="card-star">${icon("star")}</span>` : ""}</div><h3>${esc(n.title || "Untitled note")}</h3><p>${esc(n.preview)}</p><div class="card-bottom"><span>${esc(n.time)}</span><span class="card-tag">${esc(n.tag)}</span></div></button>`).join("") : '<div class="empty-state">No notes here yet.<br>Create a note to get started.</div>';
+  $("#note-list").innerHTML = list.length ? list.map((n) => `<button class="note-card ${n.id === selected ? "active" : ""}" data-note="${esc(n.id)}" aria-pressed="${n.id === selected}"><div class="card-top ${n.type === "Problem" ? "problem" : n.type === "To-do" ? "todo" : ""}">${icon(kindIcon(n.type))}${esc(n.type || "Uncategorized")}${n.star ? `<span class="card-star">${icon("star")}</span>` : ""}</div><h3>${esc(n.title || "Untitled note")}</h3><p>${esc(n.preview)}</p><div class="card-bottom"><span>${esc(n.time)}</span><span class="card-tag">${esc(n.type || "Uncategorized")}</span></div></button>`).join("") : '<div class="empty-state">No notes here yet.<br>Create a note to get started.</div>';
 }
 function renderEditor() {
   const n = notes.find((n2) => n2.id === selected);
   $(".document").style.visibility = n ? "visible" : "hidden";
   $(".editor-top").style.visibility = n ? "visible" : "hidden";
   if (!n) {
-    $("#word-count").textContent = "0";
     return;
   }
   $("#note-title").textContent = n.title;
   $("#note-body").innerHTML = desktop ? toHtml(n.markdown ?? toMarkdown(n.body)) : n.body;
   enableTasks($("#note-body"));
-  $("#note-type").value = n.type;
-  $("#note-type-icon").innerHTML = icon(kindIcon(n.type));
   $("#document-label").textContent = n.label;
   $("#note-date").textContent = n.time.includes(":") ? `Edited today at ${n.time}` : `Edited ${n.time.toLowerCase()}`;
   $("#star-note").classList.toggle("starred", n.star);
   $("#star-note").setAttribute("aria-label", n.star ? "Unstar note" : "Star note");
-  countWords();
   $(".document").scrollTop = 0;
 }
 function render() {
@@ -143,20 +160,15 @@ function selectScope() {
   if (!list.some((n) => n.id === selected)) selected = list[0]?.id;
   render();
 }
-function countWords() {
-  const text = $("#note-body").innerText.trim();
-  $("#word-count").textContent = text ? text.split(/\s+/).length : 0;
-}
 function saveEditor() {
   const n = notes.find((n2) => n2.id === selected);
   if (!n) return;
   n.title = $("#note-title").innerText.replace(/\n/g, " ");
   n.body = $("#note-body").innerHTML;
   n.markdown = toMarkdown(n.body);
-  n.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+  n.updatedAt = (new Date()).toISOString();
   n.preview = $("#note-body").innerText.replace(/\s+/g, " ").slice(0, 150);
-  n.time = (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  countWords();
+  n.time = (new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   persist();
   renderList();
 }
@@ -182,20 +194,14 @@ $("#note-title").addEventListener("paste", (e) => {
   e.preventDefault();
   document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\n/g, " "));
 });
-$("#projects").addEventListener("click", (e) => {
-  const p = e.target.closest("[data-project]"), s = e.target.closest("[data-section]");
-  if (p) {
-    project = p.dataset.project;
-    section = projects.find((x) => x.id === project).sections[0];
-    view = "section";
-    filter = "all";
-    selectScope();
-  } else if (s) {
-    section = s.dataset.section;
-    view = "section";
-    filter = "all";
-    selectScope();
-  } else if (e.target.closest("#add-section")) openCreate("section");
+$('#projects').addEventListener('click',e=>{
+  const p=e.target.closest('[data-project]'),s=e.target.closest('[data-section]'),add=e.target.closest('[data-add-section]');
+  if(p){
+    const id=p.dataset.project;
+    if(!$('.app').classList.contains('sidebar-hidden')&&project===id&&!collapsedProjects.has(id))collapsedProjects.add(id);else collapsedProjects.delete(id);
+    project=id;section='';view='project';filter='all';selectScope();
+  }else if(s){section=s.dataset.section;view='section';filter='all';selectScope()}
+  else if(add){project=add.dataset.addSection;openCreate('section')}
 });
 $("#note-list").addEventListener("click", (e) => {
   const b = e.target.closest("[data-note]");
@@ -205,9 +211,10 @@ $("#note-list").addEventListener("click", (e) => {
     renderEditor();
   }
 });
-document.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => {
-  filter = b.dataset.filter;
-  selectScope();
+$('.filters').addEventListener('click',e=>{
+  const button=e.target.closest('[data-filter]');
+  if(button){filter=button.dataset.filter==='all'?'all':'category:'+button.dataset.category;selectScope()}
+  else if(e.target.closest('#add-category')){openCreate('category')}
 });
 document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => {
   view = b.dataset.view;
@@ -219,9 +226,13 @@ function newNote() {
     openProject().catch(showError);
     return;
   }
-  filter = "all";
-  view = "section";
-  const n = { id: crypto.randomUUID(), project, section, type: "Common", title: "Untitled note", preview: "A fresh page for your next thought.", body: "<p><br></p>", tag: "New", time: "Just now", updatedAt: (/* @__PURE__ */ new Date()).toISOString(), star: false, label: "A new thought" };
+  const p=projects.find(p=>p.id===project)||projects[0];
+  if(!p){openCreate('project');return}
+  project=p.id;
+  if(view!=='section'||!p.sections.includes(section)){section='';view='project'}
+  const category=p.categories.includes(filter.slice(9))?filter.slice(9):'';
+  filter='all';
+  const n = { id: crypto.randomUUID(), project, section, type: category, title: "Untitled note", preview: "A fresh page for your next thought.", body: "<p><br></p>", tag: "New", time: "Just now", updatedAt: (new Date()).toISOString(), star: false, label: "A new thought" };
   notes.unshift(n);
   selected = n.id;
   persist();
@@ -244,20 +255,16 @@ $("#star-note").onclick = () => {
   $("#star-note").setAttribute("aria-label", n.star ? "Unstar note" : "Star note");
   toast(n.star ? "Added to starred notes" : "Removed from starred notes");
 };
-$("#note-type").onchange = (e) => {
-  const n = notes.find((n2) => n2.id === selected);
-  if (!n) return;
-  n.type = e.target.value;
-  $("#note-type-icon").innerHTML = icon(kindIcon(n.type));
-  persist();
-  selectScope();
-};
 $("#sort").onclick = () => {
   ascending = !ascending;
   $("#sort span").textContent = ascending ? "Oldest first" : "Last edited";
   renderList();
 };
-$("#toggle-sidebar").onclick = () => $(".app").classList.toggle("sidebar-hidden");
+$('#workspace').onclick=()=>{
+  const collapsed=$('.app').classList.toggle('sidebar-hidden'),label=collapsed?'Expand sidebar':'Collapse sidebar';
+  $('#workspace').setAttribute('aria-expanded',String(!collapsed));
+  $('#workspace').setAttribute('aria-label',label);$('#workspace').title=label;
+};
 $("#expand-note").onclick = () => {
   $(".app").classList.toggle("focus-mode");
   $("#expand-note").setAttribute("aria-pressed", $(".app").classList.contains("focus-mode"));
@@ -274,7 +281,7 @@ function closeMenu() {
 $("#duplicate-note").onclick = () => {
   const n = notes.find((n2) => n2.id === selected);
   if (!n) return;
-  const copy = { ...n, id: crypto.randomUUID(), diskId: void 0, title: n.title + " (copy)", time: "Just now", updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  const copy = { ...n, id: crypto.randomUUID(), diskId: void 0, title: n.title + " (copy)", time: "Just now", updatedAt: (new Date()).toISOString() };
   notes.unshift(copy);
   selected = copy.id;
   persist();
@@ -356,6 +363,14 @@ function search() {
 }
 $("#search-trigger").onclick = openSearch;
 $("#close-search").onclick = () => $("#search-dialog").close();
+$('#search-dialog').addEventListener('click',event=>{
+  const dialog=event.currentTarget;
+  if(event.target!==dialog)return;
+  const bounds=dialog.getBoundingClientRect();
+  if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom){
+    dialog.close();
+  }
+});
 $("#search-input").oninput = search;
 $("#search-results").onclick = (e) => {
   const b = e.target.closest("[data-result]");
@@ -370,52 +385,29 @@ $("#search-results").onclick = (e) => {
   render();
 };
 function openCreate(mode) {
-  if (desktop && mode === "project") {
+  if (mode === "project") {
     openProject().catch(showError);
     return;
   }
   if (!projects.length) return;
   createMode = mode;
-  $("#create-title").textContent = mode === "project" ? "Create project" : "Create section";
+  $("#create-title").textContent = mode === "category" ? "Create category" : "Create section";
   $("#create-name").value = "";
   $("#create-dialog").showModal();
   $("#create-name").focus();
 }
-$("#add-project").onclick = () => openCreate("project");
+$("#add-project").onclick = () => openProject().catch(showError);
 $("#cancel-create").onclick = () => $("#create-dialog").close();
-$("#create-form").onsubmit = (e) => {
-  e.preventDefault();
-  const name = $("#create-name").value.trim();
-  if (!name) return;
-  if (createMode === "project") {
-    project = "project-" + Date.now();
-    projects.push({ id: project, name, mark: "◈", sections: ["Overview", "Frontend", "Backend"] });
-    section = "Overview";
-  } else {
-    const p = projects.find((p2) => p2.id === project);
-    if (p.sections.some((s) => s.toLowerCase() === name.toLowerCase())) {
-      toast("A section with that name already exists");
-      return;
-    }
-    p.sections.push(name);
-    section = name;
+$('#create-form').onsubmit=e=>{
+  e.preventDefault();const name=$('#create-name').value.trim();if(!name)return;
+  {
+    const p=projects.find(p=>p.id===project)||projects[0];
+    if(!p)return;const names=createMode==='section'?p.sections:p.categories;
+    if(names.some(value=>value.toLowerCase()===name.toLowerCase())){toast('That name already exists');return}
+    names.push(name);
+    if(createMode==='section'){project=p.id;section=name;view='section';collapsedProjects.delete(p.id)}
   }
-  filter = "all";
-  view = "section";
-  persist();
-  $("#create-dialog").close();
-  selectScope();
-};
-$("#workspace").onclick = () => {
-  view = "all";
-  filter = "all";
-  selectScope();
-};
-$("#settings").onclick = () => {
-  if (desktop) {
-    const p = projects.find((p2) => p2.id === project);
-    message(p ? "Notes: " + p.path + "\n\nEach project saves to its own DOC.md. A DOC.md.bak file keeps the previous version." : "Open a project folder to begin.", { title: "Project storage", kind: "info" }).catch(showError);
-  } else toast("Browser preview · Open the desktop app to save to DOC.md.");
+  filter='all';persist();$('#create-dialog').close();selectScope();
 };
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".menu-wrap")) closeMenu();
@@ -440,7 +432,7 @@ document.addEventListener("keydown", (e) => {
 });
 function acceptProject(opened) {
   const d = opened.document;
-  const p = { id: opened.id, name: d.name, sections: d.sections, mark: "▤", path: opened.path };
+  const p = { id: opened.id, name: d.name, sections: d.sections, categories: [...new Set([...(d.categories||[]),...d.notes.map(n=>n.type).filter(Boolean)])], path: opened.path };
   projects = projects.filter((p2) => p2.id !== opened.id);
   projects.push(p);
   notes = notes.filter((n) => n.project !== opened.id);
@@ -455,7 +447,7 @@ function acceptProject(opened) {
 }
 async function openProject() {
   if (!desktop) {
-    toast("Project folders are available in the desktop app.");
+    toast("Open the desktop app to choose a project folder. Notes will save in that folder’s DOC.md.");
     return;
   }
   await queue.flush();
@@ -464,8 +456,9 @@ async function openProject() {
   const opened = await invoke("open_project", { folder });
   const p = acceptProject(opened);
   project = p.id;
-  section = p.sections[0];
-  view = "section";
+  section = "";
+  view = "project";
+  collapsedProjects.delete(p.id);
   filter = "all";
   selected = void 0;
   selectScope();
@@ -503,16 +496,27 @@ async function reloadProject() {
   const opened = await invoke("reload_project", { id: project });
   queue.discard(project);
   const p = acceptProject(opened);
-  if (!p.sections.includes(section)) section = p.sections[0];
+  if (!p.sections.includes(section)){section="";view="project"}
   selectScope();
   dismissError();
   if (queue.pending.size) await queue.flush();
   $("#save-status").textContent = "Loaded from DOC.md";
-  $("#storage-label").textContent = "DOC.md";
   toast("Reloaded DOC.md");
 }
+async function setupWindow(){
+  document.addEventListener('keydown',e=>{if(e.key==='Tab')document.body.classList.add('using-keyboard')});
+  document.addEventListener('pointerdown',()=>document.body.classList.remove('using-keyboard'));
+  if(!desktop)return;
+  document.body.classList.add('desktop');
+  const win=getCurrentWindow();
+  $('#window-minimize').onclick=()=>win.minimize().catch(showError);
+  $('#window-maximize').onclick=()=>win.toggleMaximize().catch(showError);
+  $('#window-close').onclick=()=>win.close().catch(showError);
+  const update=async()=>{const maximized=await win.isMaximized();$('#window-maximize').setAttribute('aria-label',maximized?'Restore window':'Maximize window');$('#window-maximize').innerHTML=maximized?'<svg viewBox="0 0 16 16"><path d="M5 3h8v8M3 5h8v8H3Z"/></svg>':'<svg viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg>'};
+  await update();await win.onResized(()=>update().catch(showError));
+}
 async function boot() {
-  $("#open-project").onclick = () => openProject().catch(showError);
+  await setupTheme();
   $("#reload-project").onclick = () => reloadProject().catch(showError);
   $("#retry-save").onclick = () => queue.retry().then(dismissError).catch(showError);
   $("#recover-project").onclick = () => exportRecovery().catch(showError);
@@ -520,13 +524,15 @@ async function boot() {
     if (e.target.closest("a")) e.preventDefault();
   });
   if (!desktop) {
-    render();
-    $("#storage-label").textContent = "Browser preview";
+    projects.forEach(p=>p.categories=[...new Set([...(p.categories||[]),...notes.filter(n=>n.project===p.id).map(n=>n.type).filter(Boolean)])]);
+    project=projects[0]?.id;view=project?'project':'all';
+    await setupWindow();render();
     return;
   }
   $(".app").inert = true;
   $("#save-status").textContent = "Opening workspace…";
   try {
+    await setupWindow();
     let closing = false;
     await getCurrentWindow().onCloseRequested(async (event) => {
       event.preventDefault();
@@ -534,6 +540,7 @@ async function boot() {
       closing = true;
       try {
         await queue.flush();
+        await themeSave;
         await getCurrentWindow().destroy();
       } catch (error) {
         showError(error);
@@ -546,18 +553,15 @@ async function boot() {
     loaded.projects.forEach(acceptProject);
     if (projects.length) {
       project = projects[0].id;
-      section = projects[0].sections[0];
+      section = "";
+      view = "project";
     } else {
       view = "all";
-      section = "Overview";
+      section = "";
       project = void 0;
     }
     selected = void 0;
     selectScope();
-    $(".workspace-sub").textContent = "Your project workspace";
-    $(".profile small").textContent = "One DOC.md per project";
-    $(".local-note").innerHTML = '<span class="status-dot"></span>Your notes live with your code.';
-    $("#storage-label").textContent = "DOC.md · Markdown";
     $("#save-status").textContent = projects.length ? "Loaded from DOC.md" : "Open a project to begin";
     if (loaded.errors.length) showError("Some projects could not be loaded. " + loaded.errors.join("\n"));
     if (!projects.length) $("#note-list").innerHTML = '<div class="empty-state">Your projects start here.<br>Open a folder to load or create its DOC.md.</div>';

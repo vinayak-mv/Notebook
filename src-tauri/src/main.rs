@@ -24,6 +24,36 @@ struct Registry {
     folders: Vec<PathBuf>,
 }
 
+#[derive(Serialize, Deserialize, Default)]
+struct Settings {
+    theme: Option<String>,
+}
+
+fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(registry_path(app)?.with_file_name("settings.json"))
+}
+
+#[tauri::command]
+fn load_settings(app: tauri::AppHandle) -> Result<Settings, String> {
+    match fs::read(settings_path(&app)?) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn save_theme(theme: String, app: tauri::AppHandle) -> Result<(), String> {
+    if !["light", "dark"].contains(&theme.as_str()) {
+        return Err("Unknown appearance preference".into());
+    }
+    let settings = Settings { theme: Some(theme) };
+    atomic_write(
+        &settings_path(&app)?,
+        &serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
+    )
+}
+
 #[derive(Serialize)]
 struct Startup {
     projects: Vec<OpenedProject>,
@@ -150,6 +180,8 @@ fn main() {
         .manage(Mutex::new(Workspace::default()))
         .invoke_handler(tauri::generate_handler![
             load_workspace,
+            load_settings,
+            save_theme,
             open_project,
             save_project,
             reload_project,
